@@ -8,7 +8,6 @@ on:
 
 jobs:
   build-apk:
-    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -20,23 +19,74 @@ jobs:
         with:
           node-version: 20
 
-      - name: Setup Java 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      - name: Check project files
+      - name: Inspect repository
         run: |
-          echo "Project contents:"
+          echo "===== Repository files ====="
+          pwd
           ls -la
-          echo "Checking required files..."
-          test -f package.json
-          test -f capacitor.config.json
-          test -f web/index.html
+          find . -maxdepth 3 -type f | head -100
 
-      - name: Install dependencies
-        run: npm install
+      - name: Prepare web files
+        run: |
+          mkdir -p web
+
+          if [ -f index.html ]; then
+            cp index.html web/index.html
+          elif [ -f web/index.html ]; then
+            echo "web/index.html already exists"
+          else
+            echo "ERROR: No index.html found"
+            exit 1
+          fi
+
+          if [ -d assets ]; then
+            cp -r assets web/
+          fi
+
+          if [ -d images ]; then
+            cp -r images web/
+          fi
+
+          echo "===== Web files ====="
+          ls -la web
+
+      - name: Create package.json if missing
+        run: |
+          if [ ! -f package.json ]; then
+            cat > package.json <<'EOF'
+          {
+            "name": "medical-learning-hub",
+            "version": "1.0.0",
+            "private": true,
+            "scripts": {
+              "build": "echo Web app ready"
+            }
+          }
+          EOF
+          fi
+
+      - name: Install Capacitor
+        run: |
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+
+      - name: Create Capacitor configuration
+        run: |
+          if [ ! -f capacitor.config.json ]; then
+            cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.medicallearninghub.app",
+            "appName": "Medical Learning Hub",
+            "webDir": "web",
+            "bundledWebRuntime": false
+          }
+          EOF
+          fi
 
       - name: Add Android platform
         run: |
@@ -45,7 +95,8 @@ jobs:
           fi
 
       - name: Sync Android
-        run: npx cap sync android
+        run: |
+          npx cap sync android
 
       - name: Build APK
         run: |
@@ -55,8 +106,14 @@ jobs:
 
       - name: Verify APK
         run: |
-          ls -lh android/app/build/outputs/apk/debug/
-          test -f android/app/build/outputs/apk/debug/app-debug.apk
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          if [ -f "$APK" ]; then
+            echo "APK SUCCESSFULLY BUILT"
+            ls -lh "$APK"
+          else
+            echo "APK BUILD FAILED"
+            exit 1
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -64,3 +121,4 @@ jobs:
           name: Medical-Learning-Hub-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 30
