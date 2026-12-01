@@ -1,0 +1,6 @@
+{
+  "appId": "com.medicallearninghub.app",
+  "appName": "Medical Learning Hub",
+  "webDir": "web",
+  "bundledWebRuntime": false
+}
